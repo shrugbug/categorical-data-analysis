@@ -5,3 +5,6 @@
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+
+# course-provided data — not redistributed
+Plant Survival Data.csv

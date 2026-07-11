@@ -5,6 +5,9 @@ microorganisms) affect red mangrove seedling survival under salinity stress, usi
 factorial growth experiment (>350 seedlings, endophyte inoculation × salinity
 treatment × salt-stress legacy).
 
+**📄 [Read the full rendered report (PDF)](plant-survival-report.pdf)** — the knitted
+analysis with all tables, mosaic plots, and write-up.
+
 ## What it does
 
 - **Contingency-table analysis** with a hand-computed **G² likelihood-ratio test**
@@ -17,12 +20,14 @@ treatment × salt-stress legacy).
 
 ## Files
 
-- `stat426miniproject1.Rmd` — full analysis and write-up
+- `plant-survival-report.pdf` — the rendered report (read this first)
+- `stat426miniproject1.Rmd` — the R Markdown source (code + write-up)
 - `Stat426miniproject1.R` — supporting R script
 
 ## Run
 
-Open the `.Rmd` in RStudio and knit. Requires base R.
+Open the `.Rmd` in RStudio and knit to reproduce the report. Requires R with
+`tidyverse` and `vcd`, plus the dataset (see note below).
 
 *Note: the source dataset (collected by Dr. Suresh Subedi's research team) is not
 redistributed here; the analysis and write-up are my own.*
