@@ -1,0 +1,510 @@
+---
+title: "Stat 426 Mini Project 1"
+author: "Shreya Sachdev"
+date: "2026-03-09"
+output:
+  pdf_document:
+    latex_engine: xelatex
+  word_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Plant Survival Data Introduction
+
+**The Plant Survival Dataset (Plant Survival Data.csv) was collected by Dr. Suresh Subedi, a plant biologist, and his research team. Foliar endophytes, microorganisms that reside within leaves, are found in essentially all plants and can provide important benefits (e.g., enhanced drought tolerance or resistance to herbivory). To examine the role of foliar endophytes in host-plant salt tolerance, the researchers combined field collections of 90 endophyte communities from 30 coastal sites in Florida with a manipulative growth experiment. This experiment tests whether field salinity in the field selects for endophytes that are better able to enhance host survival under salinity stress. More than 350 red mangrove (Rhizophora mangle) seedlings were grown in a growth room using a factorial design that manipulated the salinity environment (freshwater vs. saltwater), the introduction of field-collected endophytes (live vs. sterilized inoculum), and the salinity-stress legacy of the introduced endophytes, ranging from no salt stress (0 ppt) to high salt stress (40 ppt).**
+
+**Variable Descriptions:**
+
+**• SN: Unique sample or seedling identification number.**
+
+**• Endophyte: Endophyte inoculation treatment, where “I+” indicates seedlings inoculated with live endophytes, and “I-” indicates seedlings receiving sterilized inoculum.**
+
+**• Treatment: Salinity treatment applied during the experiment (Fresh = freshwater; Salt = saltwater).**
+
+**• Tree_Replicate: Experimental replicate identifier (T1, T2, T3).**
+
+**• Salt_Orgins: Salinity level (ppt) of the field site from which the endophyte community was originally collected.**
+
+**• Leaf_Number: Number of leaves per seedling at measurement.**
+
+**• Height: Seedling height (cm).**
+
+**• Node_Number: Number of nodes per seedling.**
+
+**• Branching: Number of branches per seedling.**
+
+**• Stem_Diameter: Stem diameter (mm).**
+
+**• Outcome_After_12_Months: Survival status at the 12-month assessment.**
+
+**Data Preparation**
+
+**Prior to analysis, the outcome variable was re-categorized to simplify interpretation of survival status. Seedlings that were alive at the 12-month assessment were classified as survived, whereas seedlings that died at any time before 12 months were classified as dead. Accordingly, the original outcome categories (dead and dead_before_12_month) were combined into a single dead category.**
+
+```{r}
+library(tidyverse)
+ps <- read.csv("Plant Survival Data.csv")
+ps <- ps %>%
+mutate(Outcome = case_when(
+Outcome_After_12_Months == "survived" ~ "survived",
+Outcome_After_12_Months %in% c("dead", "dead_before_12_month") ~ "dead")) %>%
+select(-Outcome_After_12_Months)
+```
+
+**The following code generates a two-way contingency table (X = Endophyte, Y = Outcome).**
+
+```{r}
+Endophyte.Outcome <- ps %>%
+count(Endophyte, Outcome) %>%
+mutate(Endophyte = factor(Endophyte,
+levels = c("I+", "I-")), # Group 1 = I+, Group 2 = I-
+Outcome = factor(Outcome, levels = c("survived", "dead")))
+Endophyte.Outcome.tab <- xtabs(n ~ Endophyte + Outcome, data = Endophyte.Outcome)
+Endophyte.Outcome.tab
+```
+
+**Next, we re-categorize the numerical variable Salt_Orgins into four groups: Fresh (0-5 ppt), Brackish (5-20 ppt), Saline (20-30 ppt), and Hypersaline (30-40 ppt). The new categorical variable is named Salt_Origins_C. The original numerical variable Salt_Orgins is also kept in the dataset.**
+
+```{r}
+ps <- ps %>%
+mutate(Salt_Orgins_C = case_when(
+Salt_Orgins < 5 ~ "Fresh",
+5 <= Salt_Orgins & Salt_Orgins < 20 ~ "Brackish",
+20 <= Salt_Orgins & Salt_Orgins < 30 ~ "Saline",
+30 <= Salt_Orgins ~ "Hypersaline",
+),
+Salt_Orgins_C = factor(Salt_Orgins_C,
+levels = c("Fresh", "Brackish", "Saline", "Hypersaline")))
+```
+\newpage
+# Question 1. [5 pts]
+**Perform a Pearson chi-square test (i.e. X2) to test whether there is a significant difference in outcome (“dead” or “survival”) between endophyte inoculation groups. Interpret. Please clearly specify the hypotheses, test statistic, degrees of freedom, P -value, and conclusion.**
+
+```{r}
+X2.test <- chisq.test(Endophyte.Outcome.tab, correct = FALSE)
+X2.test
+```
+
+Ho = There is no association between endophyte inoculation groups and outcome (dead or survived).
+
+Ha = There is an association between endophyte inoculation groups and outcome (dead or survived).
+
+test statistic = X2 = 4.5488
+
+degrees of freedom =  1
+
+p-value = 0.03294
+
+conclusion = Since the p-value (0.03294) is less than the significance level of 0.05, we reject the null hypothesis. There is evidence to suggest that there is a significant association between endophyte inoculation groups and outcome (dead or survived).
+
+
+
+\newpage
+# Question 2. [10 pts]
+**Create a two-way table for X = Treatment (Group 1 = “Fresh”, Group 2 = “Salt”) and Y = Outcome (Success = “survived”, Failure = “dead”). Then perform a likelihood ratio chi-square test (i.e. G2) to test the hypothesis of independence between the two variables. Interpret. Please clearly specify the hypotheses, test statistic, degrees of freedom, P -value, and conclusion.**
+
+```{r}
+
+Treatment.Outcome <- ps %>%
+count(Treatment, Outcome) %>%
+mutate(Treatment = factor(Treatment,
+levels = c("Fresh", "Salt")), 
+Outcome = factor(Outcome, levels = c("survived", "dead")))
+Treatment.Outcome.tab <- xtabs(n ~ Treatment + Outcome, data = Treatment.Outcome)
+Treatment.Outcome.tab
+
+G2 <- function(table) {
+  expected <- outer(margin.table(table, 1), margin.table(table, 2))/sum(table)
+  G2.statistic <- 2 * sum(table * log(table/expected))
+  df = (nrow(table) - 1) * (ncol(table) - 1)
+  return(data.frame(G2 = G2.statistic, df = df, pvalue = 1 - pchisq(G2.statistic, df)))
+}
+
+G2(Treatment.Outcome.tab)
+```
+
+Ho - there is no association between the two variables (Treatment(salt vs fresh water), and Outcome)
+
+Ha - there is an association between the two variables (Treatment(salt vs fresh water), and Outcome)
+
+Test statistic = G2 = 0.05391745
+
+degrees of freedom  = 1
+
+p-value = 0.8163817
+
+conclusion : Since the p-value (0.8163817) is greater than the significance level of 0.05, we fail to reject the null hypothesis. There is not enough evidence to suggest that there is a significant association between Treatment (salt vs fresh water) and Outcome (survived vs dead).
+
+\newpage
+# Question 3.
+**(i) [5 pts] Repeat the analysis from Question 2, but focus only on seedlings whose endophytes originated from the Hypersaline category. What is your conclusion?**
+
+```{r}
+str(ps)
+ps_hyper <- ps %>% filter(Salt_Orgins_C == "Hypersaline")
+
+Treatment.Outcome.hyper <- ps_hyper %>%
+count(Treatment, Outcome) %>%
+mutate(Treatment = factor(Treatment,
+levels = c("Fresh", "Salt")), 
+Outcome = factor(Outcome, levels = c("survived", "dead")))
+Treatment.Outcome.hyper.tab <- xtabs(n ~ Treatment + Outcome, data = Treatment.Outcome.hyper)
+Treatment.Outcome.hyper.tab
+
+
+G2(Treatment.Outcome.hyper.tab)
+```
+Ho - there is no association between the two variables (Treatment(salt vs fresh water), and Outcome) when you focus only on seedlings whose endophytes originated from the Hypersaline category.
+
+Ha - there is an association between the two variables (Treatment(salt vs fresh water), and Outcome) when you focus only on seedlings whose endophytes originated from the Hypersaline category.
+
+Test statistic = G2 = 13.1501
+
+df = 1
+
+p-value = 0.0002875043	
+
+conclusion : Since the p-value (0.0002875043) is less than the significance level of 0.05, we reject the null hypothesis. There is evidence to suggest that there is a significant association between Treatment (salt vs fresh water) and Outcome (survived vs dead) when you focus only on seedlings whose endophytes originated from the Hypersaline category.
+
+from the table we also see that the survival rates under freshwater and saltwater conditions are quite different for Hypersaline-origin endophytes (17.4% vs 53.5% survival), which helps explain why we see a significant association. This could suggest that endophytes from hypersaline environments may be quite beneficial for plant survival under saltwater conditions.
+
+
+
+**(ii) [10 pts] Repeat the similar analysis for the other three categories (Fresh, Brackish, and Saline). Compare the results with that from Question 2. How and why do the conclusions differ? Can you provide a possible explanation?**
+
+### Analysis for Fresh
+```{r Analysis For Fresh}
+ps_fresh <- ps %>% filter(Salt_Orgins_C == "Fresh")
+
+Treatment.Outcome.fresh <- ps_fresh %>%
+count(Treatment, Outcome) %>%
+mutate(Treatment = factor(Treatment,
+levels = c("Fresh", "Salt")), 
+Outcome = factor(Outcome, levels = c("survived", "dead")))
+Treatment.Outcome.fresh.tab <- xtabs(n ~ Treatment + Outcome, data = Treatment.Outcome.fresh)
+Treatment.Outcome.fresh.tab
+
+
+G2(Treatment.Outcome.fresh.tab)
+```
+Ho - there is no association between the two variables (Treatment(salt vs fresh water), and Outcome) when you focus only on seedlings whose endophytes originated from the fresh category.
+
+Ha - there is an association between the two variables (Treatment(salt vs fresh water), and Outcome) when you focus only on seedlings whose endophytes originated from the fresh category.
+
+Test statistic = G2 = 46.22002
+df = 1
+p-value = 1.056921e-11		
+
+conclusion : Since the p-value (1.056921e-11) is less(way less actually) than the significance level of 0.05, we reject the null hypothesis. There is evidence to suggest that there is a significant association between Treatment (salt vs fresh water) and Outcome (survived vs dead) when you focus only on seedlings whose endophytes originated from the fresh category. 
+
+From what we can see from the table and from this test,  Fresh-origin endophytes appear to help plants survive under freshwater conditions (83% survival) but not saltwater conditions (8% survival)-(this huge difference is again possibly explaining why the p-value is so small). Overall this could be suggesting that endophytes are adapted to their home environment.
+
+
+
+### Analysis for Brackish
+```{r}
+ps_brackish <- ps %>% filter(Salt_Orgins_C == "Brackish")
+Treatment.Outcome.brackish <- ps_brackish %>%
+count(Treatment, Outcome) %>%
+mutate(Treatment = factor(Treatment,
+levels = c("Fresh", "Salt")),
+Outcome = factor(Outcome, levels = c("survived", "dead")))
+Treatment.Outcome.brackish.tab <- xtabs(n ~ Treatment + Outcome, data = Treatment.Outcome.brackish)
+Treatment.Outcome.brackish.tab
+
+G2(Treatment.Outcome.brackish.tab)
+```
+Ho - there is no association between the two variables (Treatment(salt vs fresh water), and Outcome) when you focus only on seedlings whose endophytes originated from the Brackish category.
+
+Ha - there is an association between the two variables (Treatment(salt vs fresh water), and Outcome) when you focus only on seedlings whose endophytes originated from the Brackish category.
+
+Test statistic = G2 = 0.08048308
+
+df = 1
+
+p-value = 0.7766438	
+
+conclusion : Since the p-value (0.7766438) is greater than the significance level of 0.05, we fail to reject the null hypothesis. There is not enough evidence to suggest that there is a significant association between Treatment (salt vs fresh water) and Outcome (survived vs dead) when you focus only on seedlings whose endophytes originated from the Brackish category.
+
+From the table we see that the survival rates under freshwater and saltwater conditions are (40.5% vs 43.6%) or Brackish-origin endophytes
+
+
+### Analysis for Saline
+```{r}
+ps_saline <- ps %>% filter(Salt_Orgins_C == "Saline")
+Treatment.Outcome.saline <- ps_saline %>%
+count(Treatment, Outcome) %>%
+mutate(Treatment = factor(Treatment,
+levels = c("Fresh", "Salt")),
+Outcome = factor(Outcome, levels = c("survived", "dead")))
+Treatment.Outcome.saline.tab <- xtabs(n ~ Treatment + Outcome, data = Treatment.Outcome.saline)
+Treatment.Outcome.saline.tab
+
+G2(Treatment.Outcome.saline.tab)
+```
+Ho - there is no association between the two variables (Treatment(salt vs fresh water), and Outcome) when you focus only on seedlings whose endophytes originated from the Saline category.
+
+Ha - there is an association between the two variables (Treatment(salt vs fresh water), and Outcome) when you focus only on seedlings whose endophytes originated from the Saline category.
+
+Test statistic = G2 = 7.315233
+
+df = 1
+
+p-value = 0.006837255
+
+conclusion : Since the p-value (0.006837255) is less than the significance level of 0.05, we reject the null hypothesis. There is evidence to suggest that there is a significant association between Treatment (salt vs fresh water) and Outcome (survived vs dead) when you focus only on seedlings whose endophytes originated from the Saline category.
+
+From the table we see that the survival rates under freshwater and saltwater conditions are more different for Saline-origin endophytes (56.4% vs 26.3% survival), 
+
+
+
+Possible explanation for why these results and significances differ across salt levels:
+if we compare across all four Salt_Origins_C categories, we observe that as you move from Fresh to Brackish to Saline to Hypersaline, the salt survival rate goes up and the fresh survival rate goes down. The significances of each also reflect this. We see that Brackish is the only level where, when we ran the G2 test, the p-value was higher than the significance level of 0.05 since the survival rates are quite close. This suggests that endophytes perform best in the conditions which match where they came from. This differs from Q2 because Q2 pooled all categories together, which hid the opposing effects which become visible when we stratify for saline level of their origin and run the test separately for each level.
+
+
+
+\newpage
+# Question 4
+**(i). [5 pts] Focus only on seedlings whose endophytes originated from the Hypersaline category. Based on the 2 x 2 contingency table for X = Treatment (Group 1 = “Fresh”, Group 2 = “Salt”) and Y = Outcome (Success = “survived”, Failure = “dead”), calculate and interpret the 95% confidence interval for the population relative risk.**
+```{r}
+n1 <- Treatment.Outcome.hyper.tab[1,1] + Treatment.Outcome.hyper.tab[1,2]
+n2 <- Treatment.Outcome.hyper.tab[2,1] + Treatment.Outcome.hyper.tab[2,2]
+pihat1 <- Treatment.Outcome.hyper.tab[1,1] / n1 # did this by hand earlier
+pihat2 <- Treatment.Outcome.hyper.tab[2,1] / n2 # did this by hand earlier
+r <- pihat1 / pihat2
+logr.se <- sqrt((1 - pihat1)/Treatment.Outcome.hyper.tab[1,1] + (1 - pihat2)/Treatment.Outcome.hyper.tab[2,1])
+exp(log(r) + c(-1,1) * qnorm(0.975) * logr.se)
+```
+
+The confidence interval is (0.1632897, 0.6474208)
+
+Interpretation:
+We are 95% confident that the population relative risk for the seedlings whose endophytes originated from the Hypersaline category is between 0.1632897 and 0.6474208. This means that we are 95% confident that the probability of surviving in fresh water is between 0.163 and 0.647 times the probability of surviving in salt water for the hypersaline origin endophytes. Since this confidence interval does not include 1, it suggests that there is a significant difference in survival between the two treatments for seedlings with hypersaline-origin endophytes, with salt water treatment being better for survival compared to fresh water treatment.
+
+
+
+**(ii). [5 pts] Focus only on seedlings whose endophytes originated from the Fresh category. Based on the 2 x 2 contingency table for X = Treatment (Group 1 = “Fresh”, Group 2 = “Salt”) and Y = Outcome (Success = “survived”, Failure = “dead”), calculate and interpret the 95% confidence interval for the population odds ratio.**
+```{r}
+or.est <- Treatment.Outcome.fresh.tab[1,1] * Treatment.Outcome.fresh.tab[2,2] /
+          (Treatment.Outcome.fresh.tab[1,2] * Treatment.Outcome.fresh.tab[2,1])
+lnor.est <- log(or.est)
+lnor.se <- sqrt(sum(1/Treatment.Outcome.fresh.tab))
+exp(lnor.est + c(-1,1) * qnorm(0.975) * lnor.se)
+```
+
+The confidence interval is (12.62749, 239.55673)
+
+Interpretation:
+We are 95% confident that the population odds ratio for seedlings whose endophytes originated from the Fresh category is between 12.62749 and 239.55673. This means we are 95% confident that the odds of survival under freshwater treatment are about between 12.62749 and 239.55673 times higher than under saltwater treatment for Fresh-origin endophytes.This confidence interval is also very wide with also reflects high uncertainty in the estimate of the odds ratio, which is likely due to the small number of survivors in the saltwater treatment for Fresh-origin endophytes(only 3 survivors). However, since this confidence interval does not include 1, it still suggests that there is a significant difference in survival between the two treatments for seedlings with Fresh-origin endophytes, with freshwater treatment being better for survival compared to saltwater treatment.
+
+
+
+\newpage
+# Question 5. [20 pts]
+**Is the survival outcome of seedlings (survived vs. dead) under the freshwater treatment dependent on the salinity category (Fresh, Brackish, Saline, Hypersaline) of the endophyte’s original collection site? Perform a Pearson chi-square test (i.e. X2) to test the hypothesis of independence between X = Salt_Orgins_C and Y = Outcome, when the Treatment is “Fresh”. Report the P-value and interpret. Then, to examine the specific nature of the association between X = Salt_Origins_C and Y = Score, please analyze the Pearson residuals and standardized residuals. Additionally, construct and interpret the mosaic plot for each residual type (Pearson residuals and standardized residuals). What is your conclusion? [Hint: You may need to refer to Section 3.2 - R Code.Rmd for mosaic plot of standardized residuals.]**
+
+```{r}
+ps_fresh <- ps %>% filter(Treatment == "Fresh")
+Origins.Outcome.fresh <- ps_fresh %>%
+count(Salt_Orgins_C, Outcome) %>%
+mutate(Salt_Orgins_C = factor(Salt_Orgins_C,
+levels = c("Fresh", "Brackish", "Saline", "Hypersaline")),
+Outcome = factor(Outcome, levels = c("survived", "dead")))
+Origins.Outcome.fresh.tab <- xtabs(n ~ Salt_Orgins_C + Outcome, data = Origins.Outcome.fresh)
+Origins.Outcome.fresh.tab
+
+X2.test3 <- chisq.test(Origins.Outcome.fresh.tab, correct = FALSE)
+X2.test3
+```
+Ho - there is no association between Salt_Orgins_C and Outcome for seedlings under the freshwater treatment.
+
+Ha - there is an association between Salt_Orgins_C and Outcome for seedlings under the freshwater treatment.
+
+Test statistic = X2 = 40.89
+
+df = 3
+
+p-value = 6.901e-09
+
+Conclusion = Since the p-value (6.901e-09) is less than the significance level of 0.05, we reject the null hypothesis. There is evidence to suggest that there is a significant association between Salt_Orgins_C and Outcome for seedlings under the freshwater treatment.
+
+```{r}
+X2.test3$residuals
+X2.test3$stdres
+```
+
+Analysis of residuals:
+
+We can look at both the pearson and standardized residuals to make this analysis but we can trust the results of the standardized residuals more since they take into account the sample size and are more comparable across cells. These will also be the values where the +-2 rule applies most cleanly. 
+
+If we look at the fresh pearson residuals we see +4.09 survived and -3.35 dead.If we look at the fresh standardized residuals we see +6.00 survived and -6.00 dead. Both of these pairs of residuals show that the observed number of survivors in the Fresh-origin endophytes under freshwater treatment is much higher than expected under independence, while the observed number of dead seedlings in this group is much lower than expected.To support this we can see how the stanardized residuals are much higher than +-2. This suggests that Fresh-origin endophytes are particularly beneficial for survival under freshwater conditions.
+
+If we look at the Brackish pearson residuals we see +0.0361 survived and -0.0295 dead. If we look at the Brackish standardized residuals we see +0.0542 survived and -0.0542 dead. Both of these pairs of residuals show that the observed number of survivors and dead seedlings in the Brackish-origin endophytes under freshwater treatment are close to what would be expected under independence, which is also supported by the fact that the standardized residuals are well within the +-2 range.
+
+If we look at the Saline pearson residuals we see -1.34 survived and +1.10 dead. If we look at the Saline standardized residuals we see -1.98 survived and +1.98 dead. Both of these pairs of residuals show that the observed number of survivors in the Saline-origin endophytes under freshwater treatment is lower than expected under independence, while the observed number of dead seedlings in this group is higher than expected. However, since the standardized residuals are within the +-2 range, these deviations are technically not considered statistically significant. Even so, they are very close to the 2 threshold and therefore more investigation could be warranted. 
+
+if we look at the Hypersaline pearson residuals we see -2.43 survived and +1.99 dead. If we look at the Hypersaline standardized residuals we see -3.72 survived and +3.72 dead. Both of these pairs of residuals show that the observed number of survivors in the Hypersaline-origin endophytes under freshwater treatment is much lower than expected under independence, while the observed number of dead seedlings in this group is much higher than expected. This is supported by the fact that the standardized residuals are much higher than +-2. This suggests that Hypersaline-origin endophytes are particularly detrimental for survival under freshwater conditions.
+
+Overall, the residuals show that, given fresh treatment, there isn't enough evidence to prove independence between the variables: fresh origin, hypersaline origin, and potentially also saline origin with the outcome variable. Under fresh treatment, fresh origin is associated with survivors being higher than expected, hypersaline origin is associated with survivors being lower than expected, and saline origin is also potentially associated with survivors lower than expected given the borderline standardized residuals(though strictly there is not enough evidence to conclude this). There is not enough evidence to conclude that brackish origin and outcome are dependent under freshwater treatment
+
+```{r}
+mosaicplot(t(Origins.Outcome.fresh.tab), shade=TRUE,
+           main="Survival by Salt Origin (Fresh Treatment) - Pearson Residuals")
+```
+Analysis of Pearson residuals mosaic plot: 
+
+
+Fresh/survived = strongly blue which indicates (way more survivors than expected)
+
+Fresh/dead = pinkish red (fewer deaths than expected)
+
+Brackish = both white/unshaded (close to expected, not noteworthy)
+
+Saline = white (even if its borderline, according to this plot its close to expected, not noteworthy)
+
+Hypersaline/survived = pinkish red (fewer survivors than expected)
+
+Hypersaline/dead = white (close to expected, not noteworthy)
+
+This plot is consistent with the analysis of the Pearson residuals, which also suggested that Fresh-origin endophytes are particularly beneficial for survival under freshwater conditions, while Hypersaline-origin endophytes are particularly detrimental for survival under freshwater conditions. The Brackish and Saline origins do not show strong deviations from independence in either the Pearson residuals or the mosaic plot.
+
+
+```{r}
+library(vcd)
+stdres <- X2.test3$stdres
+mosaic(Origins.Outcome.fresh.tab, gp=shading_Friendly, residuals=stdres,
+       residuals_type="Std\nresiduals",
+       labeling=labeling_residuals)
+```
+Analysis of Standardized residuals mosaic plot:
+
+Fresh/survived = strongly blue which indicates (way more survivors than expected)
+
+Fresh/dead = strongly red (way fewer deaths than expected)
+
+Brackish = both white/unshaded (close to expected, not noteworthy)
+
+Saline = both white/unshaded (close to expected, not noteworthy)
+
+Hypersaline/survived = pinkish red (fewer survivors than expected)
+
+Hypersaline/dead = light blue (more deaths than expected)
+
+This plot is consistent with the analysis of the standardized residuals, which also suggested that Fresh-origin endophytes are particularly beneficial for survival under freshwater conditions, while Hypersaline-origin endophytes are particularly detrimental for survival under freshwater conditions. The Brackish and Saline origins do not show strong deviations from independence in either the standardized residuals or the mosaic plot.
+
+The key difference between the two plots is that the standardized residuals plot picks up Hypersaline/dead as noteworthy (light blue, 3.7) while the Pearson residuals plot shows it as white. Therefore the standardized residuals caught something which the Pearson residuals missed. 
+
+\newpage
+
+# Question 6. [10 pts]
+**Construct a 2 x 2 x 2 three-way contingency table using the response variable Y = Outcome and X = Endophyte and Z = Treatment. Clearly state your research question about their relationship. Then, analyze the table to determine if Simpson’s Paradox is present. Provide a final conclusion to your research question based on this analysis.**
+
+```{r}
+three.way.tab <- xtabs(~ Endophyte + Outcome + Treatment, data = ps)
+three.way.tab
+
+```
+
+Research question: 
+
+Is there an association between Endophyte inoculation and Outcome (survived vs dead) that is consistent across both Treatment groups (Fresh and Salt), or does the relationship change depending on the treatment applied?
+
+### Analysis of table: 
+```{r}
+#I+ survival rate under Fresh treatment 
+num1 = three.way.tab["I+", "survived", "Fresh"] / sum(three.way.tab["I+", , "Fresh"])
+num1
+#I- survival rate under Fresh treatment = 
+num2 = three.way.tab["I-", "survived", "Fresh"] / sum(three.way.tab["I-", , "Fresh"])
+num2
+#I+ survival rate under Salt treatment = 
+num3 = three.way.tab["I+", "survived", "Salt"] / sum(three.way.tab["I+", , "Salt"])
+num3
+#I- survival rate under Salt treatment = 
+num4 = three.way.tab["I-", "survived", "Salt"] / sum(three.way.tab["I-", , "Salt"])
+num4
+```
+Analysis of table continued: 
+
+I+ survival rate under Fresh treatment = 35.71429%
+
+I- survival rate under Fresh treatment = 44.87179%
+
+I+ survival rate under Salt treatment = 57.31707%
+
+I- survival rate under Salt treatment = 24%
+
+Conclusion: 
+
+When we look at the overall association between Endophyte inoculation and Outcome without considering Treatment, which is what we calculated in question 1, we see that the survival rate for I+ is 46.4% while for I- it is 34.6%, which suggests that I+ inoculation is associated with better survival. However, when we stratify by Treatment, we see the a different pattern: under Fresh treatment, I- has a higher survival rate than I+(44.9% vs 35.7%) while under Salt treatment, I+ has a higher survival rate than I-(57.3% vs 24.0%). This suggests that the relationship between Endophyte inoculation and Outcome is not consistent across Treatment groups and changes direction depending on the treatment applied. Therefore, this is an example of Simpson's Paradox. When the data is stratified by a confounding variable(Treatment), the association which was observed in the aggregated data(I+ inoculation is associated with higher survival rate than that of I-) reverses. The conclusion to our research question is that the effect of Endophyte inoculation on survival outcome depends on the type of treatment applied, and it is important to consider this interaction when interpreting the results.
+
+\newpage
+# Question 7. [10 pts]
+**Use logistic regression to model the effect of Endophyte, Treatment, and Salt_Orgins (add interaction term between Treatment and Salt_Orgins) on the probability of having a survived result (the Outcome variable). Perform the likelihood-ratio test to check the significance of the interaction term. What is your conclusion, and how is this result relevant to the research question?**
+```{r}
+psbin <- ps %>% mutate(Outcome_bin = ifelse(Outcome == "survived", 1, 0))
+logit.fit <- glm(Outcome_bin ~ Endophyte + Treatment + Salt_Orgins + Treatment:Salt_Orgins,family = binomial, data = psbin)
+summary(logit.fit)
+
+```
+
+Analysis:
+
+EndophyteI+ = 0.590 — having live endophytes (I+) increases log odds of survival by 0.590, holding other variables constant
+
+TreatmentSalt = -3.033 — saltwater treatment decreases log odds of survival by 3.033, holding other variables constant
+
+Salt_Orgins = -0.097 — each 1 ppt increase in salt origin decreases log odds of survival by 0.097, holding other variables constant
+
+Interaction = 0.162 — this modifies the effect of saltwater treatment depending on Salt_Orgins
+
+```{r}
+logit.fit.reduced <- glm(Outcome_bin ~ Endophyte + Treatment + Salt_Orgins,
+                         family = binomial,
+                         data = psbin)
+anova(logit.fit.reduced, logit.fit, test = "LRT")
+```
+
+Analysis of likelihood ratio test:
+
+Since the model with the added interaction term(Model2) is significant, at a 0.05 significance level, with a p-value of 7.375e-15, there is enough evidence to support that Model2 fits the data significantly better than the model without the interaction term(Model1). This supports the conclusion that the relationship between Endophyte inoculation and Outcome (survived vs dead) changes depending on the treatment applied(Fresh or Salt). Endophytes from high salinity origins appear to help plants survive saltwater conditions, while those from low salinity origins do not, which is consistent with the findings from Questions 3 and 4.
+
+\newpage
+
+# Question 8. [20 pts]
+**A research assistant suggests that the logistic regression model fitted in Question 6 does not fit the data well, because the goodness-of-fit test yields a p-value of 1 − pchisq(363.94, 314) = 0.027, which is less than 0.05. Do you agree with this reasoning? If yes, clearly state and complete the hypothesis test by specifying the hypotheses, test statistic, degrees of freedom, P -value, and conclusion. If not, explain why the reasoning is incorrect and revise the analysis accordingly. [Hint: You may need to re-group Salt_Orgins to “Lowsaline” (Salt_Origins < 20 ppt) and “Highsaline” (Salt_Origins >= 20 ppt)].**
+
+Do I agree with this reasoning:
+
+I do not agree with this reasoning. Salt_Orgins is a continuous predictor with values from 0 to 40 ppt. For the goodness of fit test to be valid there need to be enough observations per covariate pattern. Since there are so many covariate patterns given how many values of Salt_Orgins there are, there aren't enough observations per covariate pattern for the test to be reliable. 
+
+### Revised Analysis:
+```{r}
+psdivided <- psbin %>% mutate(Salt_Orgins_2 = ifelse(Salt_Orgins < 20, "Lowsaline", "Highsaline"))
+
+logit.fit.2 <- glm(Outcome_bin ~ Endophyte + Treatment + Salt_Orgins_2 + 
+                   Treatment:Salt_Orgins_2,
+                   family = binomial,
+                   data = psdivided)
+deviance(logit.fit.2)
+1 - pchisq(deviance(logit.fit.2), df.residual(logit.fit.2))
+```
+
+Analysis of revised goodness of fit test:
+
+H0 - This model fits the data well
+
+Ha — the model does not fit the data well
+
+Test statistic: deviance value: 386.6634
+
+p-value = 0.00318489
+
+df = 314
+
+Conclusion:
+
+The p-value after we reduced Salt_Orgins to 2 values instead of 40 values and ran the revised goodness of fit test, is 0.00318489. This is below the significance level of 0.05, and this p-value is much more trustworthy since we fixed the issue of not having enough observations per covariate pattern by reducing the number of covariate patterns. Since p = 0.003 < 0.05 we reject H0 and conclude that the model does not fit the data well. This suggests the model may be missing important predictors or structure, even after including the interaction term. 
